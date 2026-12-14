@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>三视图实验室 · 立体截切与正投影</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none">
+          <path d="M20 4.5 34 12.5v15L20 35.5 6 27.5v-15L20 4.5Z" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M6 12.5 20 20l14-7.5M20 20v15.5" stroke="currentColor" stroke-width="1.4"/>
+          <circle cx="20" cy="20" r="2.4" fill="currentColor"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>三视图实验室</h1>
+        <p>立体 · 截切 · 正投影</p>
+      </div>
+    </div>
+
+    <div class="top-center">
+      <div class="case-picker">
+        <span class="case-label">案例</span>
+        <select id="caseSelect" aria-label="选择预设案例">
+          <option value="tetrahedron">三棱锥</option>
+          <option value="notched-pyramid" selected>切口四棱锥</option>
+          <option value="cut-pyramid-corner">四棱锥切角</option>
+          <option value="oblique-prism">六棱柱斜切</option>
+          <option value="cylinder-oblique">圆柱斜切</option>
+          <option value="cone-cut">圆锥截切</option>
+          <option value="custom">自由建模</option>
+        </select>
+        <span class="select-caret" aria-hidden="true"></span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn" id="undoBtn" title="撤销上一次切割 (Ctrl+Z)" aria-label="撤销">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M9 7 4 12l5 5M4 12h9a6 6 0 0 1 6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>撤销</span>
+      </button>
+      <button class="icon-btn" id="resetBtn" title="恢复到案例初始状态 (R)" aria-label="复原">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v5h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>复原</span>
+      </button>
+      <div class="export-menu-wrap">
+        <button class="primary-btn" id="exportBtn">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          导出
+        </button>
+        <div class="export-menu" id="exportMenu" hidden>
+          <button data-export="svg">三视图 SVG</button>
+          <button data-export="png">三视图 PNG</button>
+          <button data-export="stage">立体投影台 PNG</button>
+          <button data-export="json">工程文件 JSON</button>
+          <hr>
+          <button data-export="print">打印 / 存为 PDF</button>
+          <button data-export="import">导入工程 JSON</button>
+        </div>
+      </div>
+      <button class="icon-btn" id="photoBtn" title="拍照或上传三视图，自动生成 3D">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 8h3l1.5-2h7L17 8h3v11H4V8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span>照图</span>
+      </button>
+      <button class="round-btn" id="helpBtn" title="使用说明" aria-label="使用说明">?</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+
+    <aside class="left-panel">
+      <div class="panel-tabs" role="tablist">
+        <button class="panel-tab active" data-tab="solids" role="tab" aria-selected="true">形体库</button>
+        <button class="panel-tab" data-tab="cut" role="tab" aria-selected="false">截切工具</button>
+      </div>
+
+      <div class="panel-body" id="solidsTab">
+        <div class="section-title"><span>平面立体</span><em>POLYHEDRA</em></div>
+        <div class="solid-grid" id="polyGrid"></div>
+
+        <div class="section-title"><span>曲面立体</span><em>SOLIDS OF REVOLUTION</em></div>
+        <div class="solid-grid" id="roundGrid"></div>
+
+        <div class="section-title param-title"><span>尺寸参数</span><em id="paramName">四棱锥</em></div>
+        <div class="param-panel" id="paramPanel"></div>
+
+        <div class="hint-card">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3a7 7 0 0 0-4 12.7V18h8v-2.3A7 7 0 0 0 12 3Z" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 21h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <p>先选一个形体，再到「截切工具」里切一刀。右侧三视图会实时更新。</p>
+        </div>
+      </div>
+
+      <div class="panel-body" id="cutTab" hidden>
+        <div class="cut-card">
+          <div class="cut-head">
+            <h3>截平面</h3>
+            <span class="tag">PLANE</span>
+          </div>
+          <p class="cut-desc">用任意方向的平面切去实体的一部分，切口会自动补面。</p>
+          <div class="angle-presets" id="anglePresets">
+            <button data-angle="horizontal">水平</button>
+            <button data-angle="vertical">竖直</button>
+            <button data-angle="oblique" class="active">斜切 45°</button>
+          </div>
+          <div class="control-row">
+            <label for="planeAzimuth">方位角</label>
+            <output id="planeAzimuthOut">35°</output>
+            <input id="planeAzimuth" type="range" min="0" max="360" step="1" value="35">
+          </div>
+          <div class="control-row">
+            <label for="planeTilt">倾角</label>
+            <output id="planeTiltOut">45°</output>
+            <input id="planeTilt" type="range" min="-90" max="90" step="1" value="45">
+          </div>
+          <div class="side-toggle">
+            <span>切割方式</span>
+            <div class="segmented" id="planeMode">
+              <button class="active" data-mode="through">贯穿</button>
+              <button data-mode="depth">定深</button>
+            </div>
+          </div>
+          <div class="control-row" id="planeOffsetRow">
+            <label for="planeOffset">平面偏移</label>
+            <output id="planeOffsetOut">0.00</output>
+            <input id="planeOffset" type="range" min="-1" max="1" step="0.01" value="0">
+          </div>
+          <div class="control-row" id="planeDepthRow" hidden>
+            <label for="planeDepth">切割深度</label>
+            <output id="planeDepthOut">0.40</output>
+            <input id="planeDepth" type="range" min="0.05" max="2.2" step="0.01" value="0.4">
+          </div>
+          <div class="side-toggle">
+            <span>保留一侧</span>
+            <div class="segmented" id="keepSide">
+              <button class="active" data-side="positive">正侧</button>
+              <button data-side="negative">负侧</button>
+            </div>
+          </div>
+          <button class="wide-btn accent" id="applyPlaneBtn">
+            <svg viewBox="0 0 24 24" fill="none"><path d="m14 5 5 5M4 20l7.5-7.5M9 4l11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            应用截切
+          </button>
+          <label class="preview-check"><input type="checkbox" id="showPlanePreview" checked> 在立体图中显示切割平面</label>
+        </div>
+
+        <div class="cut-card">
+          <div class="cut-head">
+            <h3>矩形缺口</h3>
+            <span class="tag teal">NOTCH</span>
+          </div>
+          <p class="cut-desc">在模型表面点一下，再调整宽、高、深，挖出一个方口。</p>
+          <button class="wide-btn ghost" id="pickNotchBtn">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v4m0 10v4M3 12h4m10 0h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.5"/></svg>
+            <span id="pickNotchLabel">在模型上取点</span>
+          </button>
+          <div class="notch-preview-note" id="notchPointNote">尚未选点 · 默认从当前朝向的面切入</div>
+          <div class="control-row">
+            <label for="notchWidth">宽度</label>
+            <output id="notchWidthOut">0.55</output>
+            <input id="notchWidth" type="range" min="0.12" max="1.4" step="0.01" value="0.55">
+          </div>
+          <div class="control-row">
+            <label for="notchHeight">高度</label>
+            <output id="notchHeightOut">0.55</output>
+            <input id="notchHeight" type="range" min="0.12" max="1.4" step="0.01" value="0.55">
+          </div>
+          <div class="control-row">
+            <label for="notchDepth">深度</label>
+            <output id="notchDepthOut">0.45</output>
+            <input id="notchDepth" type="range" min="0.08" max="1.2" step="0.01" value="0.45">
+          </div>
+          <button class="wide-btn teal" id="applyNotchBtn">挖出缺口</button>
+        </div>
+
+        <div class="cut-card">
+          <div class="cut-head">
+            <h3>圆柱形切除</h3>
+            <span class="tag teal">BORE</span>
+          </div>
+          <p class="cut-desc">在表面挖圆孔；也可以一键在圆柱中心挖同轴通孔。</p>
+          <button class="wide-btn ghost" id="pickBoreBtn">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v4m0 10v4M3 12h4m10 0h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.5"/></svg>
+            <span id="pickBoreLabel">在模型上取点</span>
+          </button>
+          <div class="notch-preview-note" id="boreNote">点表面放置圆孔，轴向沿表面法向</div>
+          <div class="control-row">
+            <label for="boreRadius">圆孔半径</label>
+            <output id="boreRadiusOut">0.30</output>
+            <input id="boreRadius" type="range" min="0.06" max="0.9" step="0.01" value="0.3">
+          </div>
+          <div class="control-row" id="boreDepthRow">
+            <label for="boreDepth">孔深</label>
+            <output id="boreDepthOut">0.70</output>
+            <input id="boreDepth" type="range" min="0.08" max="2.4" step="0.01" value="0.7">
+          </div>
+          <label class="preview-check"><input type="checkbox" id="boreThrough"> 贯穿实体（自动计算孔深）</label>
+          <button class="wide-btn ghost" id="boreCoaxBtn" style="margin-top:8px">同轴通孔（适合圆柱/圆台）</button>
+          <button class="wide-btn teal" id="applyBoreBtn">挖出圆柱孔</button>
+        </div>
+
+        <div class="cut-card">
+          <div class="cut-head">
+            <h3>切割记录</h3>
+            <span class="tag muted" id="cutCount">0 次</span>
+          </div>
+          <div class="cut-history" id="cutHistory">
+            <div class="empty-history">还没有切割<br><span>当前是完整立体</span></div>
+          </div>
+          <button class="text-btn" id="clearCutsBtn">复原为完整立体</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="stage" id="stage">
+      <canvas id="scene"></canvas>
+
+      <div class="stage-head">
+        <div class="stage-title">
+          <span class="eyebrow">当前形体</span>
+          <div><strong id="solidName">四棱锥</strong><span class="cut-badge" id="stageCutBadge" hidden>已截切</span></div>
+        </div>
+        <div class="stage-head-right">
+          <button class="demo-launch" id="demoLaunch" title="播放三视图投影演示">
+            <span class="demo-tri" aria-hidden="true"></span>
+            <span>投影演示</span>
+          </button>
+          <div class="view-presets" id="viewPresets">
+            <button data-view="iso" class="active" title="等轴测">轴测</button>
+            <button data-view="front" title="主视方向">主</button>
+            <button data-view="top" title="俯视方向">俯</button>
+            <button data-view="left" title="左视方向">左</button>
+            <button data-view="right" title="右视方向">右</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-rail" id="stageRail">
+        <button data-action="planes" class="rail-btn active" title="显示投影面">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="currentColor" stroke-width="1.5"/><path d="M4 7.5 12 12l8-4.5M12 12v9" stroke="currentColor" stroke-width="1.5"/></svg>
+          <span>投影面</span>
+        </button>
+        <button data-action="rays" class="rail-btn active" title="显示平行光线">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 4v16M8 5v14M12 4v16M16 6v12M20 8v8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="m17 10 3 2-3 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>投影线</span>
+        </button>
+        <button data-action="light" class="rail-btn" title="切换光照：教室白光">
+          <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3.3" stroke="currentColor" stroke-width="1.4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <span>光照</span>
+        </button>
+        <button data-action="demo" class="rail-btn" title="播放投影演示">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M8 5.5v13l10-6.5-10-6.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span>演示</span>
+        </button>
+        <button data-action="rotate" class="rail-btn" title="自动旋转">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M20 8a9 9 0 1 0 1 7M20 3v5h-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>旋转</span>
+        </button>
+        <button data-action="reset" class="rail-btn" title="复位视角">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 12a8 8 0 1 1 2.3 5.6M4 20v-5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>复位</span>
+        </button>
+      </div>
+
+      <div class="stage-bottom">
+        <div class="axis-legend"><i class="x"></i>X 长 <i class="y"></i>Y 高 <i class="z"></i>Z 宽</div>
+        <div class="gesture-hint">拖动旋转 · 滚轮缩放 · 右键平移 · 双击复位</div>
+      </div>
+
+      <div class="projection-seal">
+        <span>第一角</span>
+        <strong>正投影</strong>
+      </div>
+
+      <div class="demo-banner" id="demoBanner" hidden>
+        <div class="demo-step" id="demoStep">准备投影</div>
+        <div class="demo-progress"><i id="demoBar"></i></div>
+        <button id="stopDemo">退出演示</button>
+      </div>
+
+      <div class="pick-hint" id="pickHint" hidden>
+        <span class="pulse-dot"></span>
+        <span id="pickHintText">点击模型表面，放置矩形缺口</span>
+        <kbd>Esc</kbd> 取消
+      </div>
+    </section>
+
+    <aside class="right-panel">
+      <div class="drawing-head">
+        <div>
+          <div class="eyebrow">THREE-VIEW DRAWING</div>
+          <h2>三视图 <span class="view-meta" id="viewMeta">第一角</span></h2>
+        </div>
+        <div class="drawing-actions">
+          <button class="mini-btn" id="fitViewsBtn" title="适应窗口">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="view-switches">
+        <label class="switch"><input type="checkbox" id="showHidden" checked><i></i><span>虚线</span></label>
+        <label class="switch"><input type="checkbox" id="showGuides" checked><i></i><span>辅助线</span></label>
+        <label class="switch"><input type="checkbox" id="showCenter" checked><i></i><span>中心线</span></label>
+        <label class="switch"><input type="checkbox" id="showCutTint" checked><i></i><span>切口色</span></label>
+      </div>
+
+      <div class="drawing-wrap" id="drawingWrap">
+        <svg id="viewsSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="主视图、俯视图和左视图"></svg>
+        <div class="reading-note">
+          <span>READING NOTE</span>
+          <strong>前后方向</strong>
+          <p>俯视图、左视图远离主视图的一侧，表示物体的前面。</p>
+        </div>
+        <div class="drawing-loading" id="drawingLoading">正在计算隐藏线…</div>
+      </div>
+
+      <div class="drawing-foot">
+        <div class="line-legend">
+          <span><i class="solid-line"></i>可见轮廓</span>
+          <span><i class="dash-line"></i>不可见轮廓</span>
+          <span><i class="center-line"></i>中心线</span>
+        </div>
+        <div class="export-btns">
+          <button data-export="svg">SVG</button>
+          <button data-export="png">PNG</button>
+        </div>
+      </div>
+    </aside>
+
+  </main>
+
+  <footer class="statusbar">
+    <div class="status-left">
+      <span class="status-dot"></span>
+      <span id="statusText">四棱锥 · 2 次截切 · 三视图已更新</span>
+    </div>
+    <div class="status-right">
+      <span id="perfText"></span>
+      <span>长对正</span><i></i><span>高平齐</span><i></i><span>宽相等</span>
+    </div>
+  </footer>
+</div>
+
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<div id="photoModal" class="modal photo-modal" hidden>
+  <div class="modal-backdrop" data-close-photo></div>
+  <div class="photo-card" role="dialog" aria-modal="true" aria-labelledby="photoTitle">
+    <button class="modal-close" data-close-photo aria-label="关闭">×</button>
+    <div class="photo-head">
+      <div>
+        <div class="modal-eyebrow">PHOTO → SOLID</div>
+        <h2 id="photoTitle">照图建模</h2>
+      </div>
+      <div class="photo-step-pills">
+        <span class="active" data-step-pill="upload">1 上传</span>
+        <span data-step-pill="crop">2 框选</span>
+        <span data-step-pill="mask">3 补线</span>
+        <span data-step-pill="build">4 生成</span>
+      </div>
+    </div>
+
+    <section class="photo-step" id="photoUploadStep">
+      <input type="file" id="photoFile" accept="image/*" capture="environment" hidden>
+      <div class="photo-drop" id="photoDrop">
+        <svg viewBox="0 0 64 64" fill="none"><rect x="8" y="14" width="48" height="36" rx="4" stroke="currentColor" stroke-width="2"/><circle cx="32" cy="32" r="9" stroke="currentColor" stroke-width="2"/><path d="M20 14l3-5h18l3 5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <h3>拍照或上传三视图</h3>
+        <p>把主视图、俯视图、左视图拍进同一张照片。建议正对纸面、光线均匀、少留空白。</p>
+        <button class="primary-btn" id="photoChooseBtn">选择照片 / 拍照</button>
+      </div>
+      <div class="photo-tip">
+        <strong>半自动流程</strong>
+        <span>软件自动提取三个视图的外轮廓；缺失或断线的地方，你可以用画笔补实心，再生成 3D。内部孔洞暂不识别，生成后可用「圆柱形切除」补孔。</span>
+      </div>
+    </section>
+
+    <section class="photo-step" id="photoCropStep" hidden>
+      <div class="photo-crop-layout">
+        <div class="photo-crop-canvas-wrap">
+          <canvas id="photoCanvas"></canvas>
+        </div>
+        <div class="photo-crop-side">
+          <h3>框选三个视图</h3>
+          <p>按标准位置分成三块；如果分栏不准，拖动下面的分栏位置。</p>
+          <div class="segmented" id="photoCropViews">
+            <button class="active" data-crop-view="front">主视图</button>
+            <button data-crop-view="left">左视图</button>
+            <button data-crop-view="top">俯视图</button>
+          </div>
+          <div class="control-row">
+            <label for="photoSplitX">横向分栏</label>
+            <output id="photoSplitXOut">50%</output>
+            <input id="photoSplitX" type="range" min="28" max="72" step="1" value="50">
+          </div>
+          <div class="control-row">
+            <label for="photoSplitY">纵向分栏</label>
+            <output id="photoSplitYOut">50%</output>
+            <input id="photoSplitY" type="range" min="28" max="72" step="1" value="50">
+          </div>
+          <button class="wide-btn ghost" id="photoAutoSplitBtn">自动分栏</button>
+          <button class="wide-btn teal" id="photoDetectBtn">识别这三个轮廓</button>
+          <button class="text-btn" id="photoBackUpload">重新选择照片</button>
+        </div>
+      </div>
+      <p class="photo-crop-hint" id="photoCropHint">主视图：左上；左视图：右上；俯视图：左下。</p>
+    </section>
+
+    <section class="photo-step" id="photoMaskStep" hidden>
+      <div class="photo-mask-head">
+        <div>
+          <h3>检查和补全轮廓</h3>
+          <p>绿色区域会被当作实体投影。断线导致识别失败时，用「补实心」把缺的区域涂上。</p>
+        </div>
+        <div class="photo-mask-global">
+          <label>阈值 <input id="photoThreshold" type="range" min="40" max="220" step="2" value="150"></label>
+          <label>闭线 <input id="photoDilate" type="range" min="0" max="3" step="1" value="1"></label>
+          <button class="mini-btn" id="photoRedetectBtn" title="按当前阈值重新识别">重新识别</button>
+        </div>
+      </div>
+      <div class="photo-mask-grid">
+        <div class="photo-mask-panel">
+          <header><strong>主视图</strong><label><input type="checkbox" data-missing="front"> 缺失</label></header>
+          <canvas data-mask-canvas="front" width="240" height="180"></canvas>
+        </div>
+        <div class="photo-mask-panel">
+          <header><strong>俯视图</strong><label><input type="checkbox" data-missing="top"> 缺失</label></header>
+          <canvas data-mask-canvas="top" width="240" height="180"></canvas>
+        </div>
+        <div class="photo-mask-panel">
+          <header><strong>左视图</strong><label><input type="checkbox" data-missing="left"> 缺失</label></header>
+          <canvas data-mask-canvas="left" width="240" height="180"></canvas>
+        </div>
+      </div>
+      <div class="photo-mask-tools">
+        <div class="segmented" id="photoBrushMode">
+          <button class="active" data-brush="add">补实心</button>
+          <button data-brush="erase">擦除</button>
+        </div>
+        <label>笔刷 <input id="photoBrushSize" type="range" min="4" max="24" step="1" value="10"></label>
+        <button class="text-btn" id="photoNewImage">换一张</button>
+        <button class="wide-btn teal" id="photoGenerateBtn">生成 3D + 三视图</button>
+      </div>
+      <p class="photo-mask-hint" id="photoMaskHint">至少需要两个视图；缺失的视图可以勾选。</p>
+    </section>
+  </div>
+</div>
+
+<div id="helpModal" class="modal" hidden>
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <button class="modal-close" data-close-modal aria-label="关闭">×</button>
+    <div class="modal-eyebrow">QUICK GUIDE</div>
+    <h2 id="helpTitle">三分钟上手</h2>
+    <div class="help-grid">
+      <div class="help-step"><b>01</b><h3>选形体、调尺寸</h3><p>左侧选择三棱锥、四棱锥、圆柱等，拖动参数改变大小。</p></div>
+      <div class="help-step"><b>02</b><h3>切一刀</h3><p>切到「截切工具」，用任意方向的截平面，或点表面挖一个方口。</p></div>
+      <div class="help-step"><b>03</b><h3>转着看投影</h3><p>拖动立体图旋转。V/H/W 三个投影面会同步显示投影线。</p></div>
+      <div class="help-step"><b>04</b><h3>对照三视图</h3><p>右侧是标准第一角三视图。鼠标移到线上，立体图会高亮对应棱边。</p></div>
+    </div>
+    <div class="help-note">
+      <strong>投影规则</strong>
+      <p>主视图从前往后看，俯视图从上往下看并放在主视图下方，左视图从左往右看并放在主视图右方。可见轮廓画粗实线，不可见轮廓画虚线。</p>
+    </div>
+    <div class="help-note">
+      <strong>新增功能</strong>
+      <p>截切工具里可以把平面切成「贯穿」或「定深」，也可以挖圆柱孔/同轴通孔。右上角「照图」可以拍照/上传三视图，半自动生成可继续编辑的立体。</p>
+    </div>
+    <div class="help-keys">
+      <span><kbd>拖动</kbd>旋转</span><span><kbd>滚轮</kbd>缩放</span><span><kbd>右键</kbd>平移</span><span><kbd>Ctrl</kbd>+<kbd>Z</kbd>撤销</span><span><kbd>R</kbd>复位视角</span>
+    </div>
+    <button class="primary-btn wide" data-close-modal>开始使用</button>
+  </div>
+</div>
+
+<script src="js/00-util.js"></script>
+<script src="js/10-mesh.js"></script>
+<script src="js/20-csg.js"></script>
+<script src="js/30-primitives.js"></script>
+<script src="js/35-photo.js"></script>
+<script src="js/40-camera.js"></script>
+<script src="js/60-hlr.js"></script>
+<script src="js/50-renderer.js"></script>
+<script src="js/70-views.js"></script>
+<script src="js/80-app.js"></script>
+<script src="js/85-photo-ui.js"></script>
+</body>
+</html>
